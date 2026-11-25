@@ -1,0 +1,7 @@
+node_modules/
+data/banco.db
+.env
+.env.*
+!.env.example
+*.log
+*.db
