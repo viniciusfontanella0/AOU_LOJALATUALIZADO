@@ -5,3 +5,6 @@ data/banco.db
 !.env.example
 *.log
 *.db
+*.db-shm
+*.db-wal
+*.db-journal

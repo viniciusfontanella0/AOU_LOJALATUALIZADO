@@ -1,8 +1,19 @@
+import { Produto } from "./models/produto.js";
 
-import * as produtoLogic from "./logic/produtoLogic.js";
+try {
 
-console.log("Total de produtos:");
-console.log(produtoLogic.listarProdutos().length);
+    const produto = new Produto({
+        nome: "Monitor Gamer",
+        descricao: "Monitor de 24 polegadas",
+        preco: 89990,
+        categoria: "eletronicos",
+        estoque: 10,
+        imagem: "https://exemplo.com/monitor.jpg"
+    });
 
-console.log("Produto encontrado:");
-console.log(produtoLogic.buscarPorId(1));
+    console.log("Produto válido:", produto);
+
+} catch (erro) {
+
+    console.log("Erro:", erro.message);
+}

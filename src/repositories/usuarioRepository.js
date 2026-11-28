@@ -1,5 +1,11 @@
 import banco from "../database/conexao.js";
 
+export function buscarAdminPorId(id) {
+  return banco.prepare(
+    "SELECT admin FROM usuarios WHERE id = ?"
+  ).get(id)?.admin === 1;
+}
+
 export function buscarPorEmail(email) {
   return banco.prepare(
     "SELECT * FROM usuarios WHERE email = ?"

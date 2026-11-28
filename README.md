@@ -1,295 +1,60 @@
-# API da Hamburgueria
+# API da Loja
 
-API em Express para gerenciar o cardápio e os pedidos de uma hamburgueria.
-Os funcionários fazem login e usam um token (JWT) para acessar as rotas
-protegidas. A API também consulta a [PokeAPI](https://pokeapi.co) e devolve os
-dados já organizados.
+Trabalho de Programação Orientada a Objetos do professor William Barrilli. A API usa Node.js 22, Express, SQLite nativo (`node:sqlite`), bcryptjs e JWT. O servidor registra as rotas, os controllers tratam HTTP, a camada Logic coordena os casos de uso, os Models validam as entidades e os Repositories acessam o SQLite.
 
-O projeto usa SQLite e segue o fluxo em camadas:
+## Executar localmente
 
-```text
-server -> controller -> logic -> repository -> data/banco.db
-                          |
-                          +-> client -> API pública (PokeAPI)
+Use Node.js 22.13.0 ou uma versão 22.x posterior. Execute os comandos na pasta que contém o `package.json`.
+
+1. Instale as dependências com `npm ci`.
+2. Copie `.env.example` para `.env` e preencha `JWT_SECRET` com um valor aleatório privado. Para gerar um valor localmente, use `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+3. Execute `npm start` e consulte `http://localhost:3000/status`. Use `npm run dev` para reiniciar automaticamente ao editar.
+4. Execute `npm run lint` e `npm test`. Os testes usam uma porta temporária, um SQLite em memória e um arquivo SQLite temporário para verificar a migração.
+
+O SQLite usa `loja_nova.db` na raiz da API por padrão. Use `DB_PATH` para escolher outro caminho, com o diretório pai disponível. A API cria o esquema e carrega os produtos iniciais ao criar a tabela de produtos pela primeira vez. Ao abrir um banco antigo, a API adiciona a coluna `admin` se ela estiver ausente.
+
+## Autenticação e rotas
+
+Cadastre um usuário com `POST /usuarios` e envie `nome`, `email` e `senha` no JSON. A senha precisa ter pelo menos seis caracteres e é armazenada como hash. Envie `email` e `senha` a `POST /login` para receber `token` e `usuario`. O JWT dura uma hora. Nas rotas protegidas, envie `Authorization: Bearer <token>`. Para enviar JSON, use `Content-Type: application/json`.
+
+| Método | Rota | Acesso e finalidade |
+| --- | --- | --- |
+| GET | `/`, `/status` | Público. Verifica disponibilidade |
+| POST | `/usuarios`, `/login` | Público. Cadastro e login |
+| GET | `/produtos`, `/produtos/:id` | Autenticado. Catálogo e detalhes. A listagem aceita `categoria` e `busca` |
+| GET | `/categorias`, `/formas-pagamento` | Autenticado. Listas de opções |
+| GET | `/carrinho` | Autenticado. Consulta o próprio carrinho |
+| POST | `/carrinho/itens` | Autenticado. Adiciona um item |
+| PUT | `/carrinho/itens/:produtoId` | Autenticado. Atualiza a quantidade |
+| DELETE | `/carrinho/itens/:produtoId`, `/carrinho` | Autenticado. Remove um item ou esvazia o carrinho |
+| POST | `/compras` | Autenticado. Finaliza a compra |
+| GET | `/compras`, `/compras/:id` | Autenticado. Consulta o próprio histórico ou uma compra |
+| POST | `/produtos` | Administrador. Cria um produto |
+| PUT, DELETE | `/produtos/:id` | Administrador. Atualiza ou exclui um produto |
+
+Para adicionar um item, envie `{"produtoId":1,"quantidade":2}`. Para atualizar sua quantidade, envie `{"quantidade":3}`. O carrinho retorna `usuarioId`, `itens` (com `produtoId`), `quantidadeTotal` e `total`.
+
+Para concluir a compra, envie `{"formaPagamento":"pix"}`. As opções cadastradas são `pix`, `cartao` e `boleto`. A compra registra os itens, baixa o estoque e esvazia o carrinho na mesma transação. A resposta inclui `usuarioId`, `quantidadeTotal`, `formaPagamento` e `criadaEm` em ISO 8601. Os campos `preco`, `subtotal` e `total` são inteiros em centavos.
+
+Para criar ou atualizar um produto, envie `nome`, `descricao`, `preco`, `categoria` (ID retornado por `GET /categorias`), `estoque` e `imagem`. A API impede excluir um produto presente em um carrinho.
+
+### Conta administrativa
+
+Cadastre a conta pela API. No SQLite usado pela instância, um operador com acesso ao banco deve autorizar a conta pelo e-mail. Por exemplo, execute a instrução abaixo em um cliente SQLite, substituindo o e-mail pelo da conta cadastrada.
+
+```sql
+UPDATE usuarios SET admin = 1 WHERE email = 'admin@example.com';
 ```
 
-- **controller:** traduz HTTP (requisição e resposta).
-- **logic:** valida os dados e coordena o caso de uso.
-- **repository:** executa o SQL.
-- **client:** único lugar que faz `fetch` para uma API externa.
-- **middleware `autenticar`:** confere o token antes de chegar ao controller.
+O cadastro público sempre cria usuários comuns. A API consulta a permissão atual no banco em cada operação administrativa. O retorno é `401` quando o token está ausente ou inválido e `403` quando a conta autenticada não tem permissão.
 
-## Pré-requisitos
+## GitHub e Render
 
-- Node.js **22.13 ou superior** (usa `node:sqlite` e `fetch` nativos).
+1. Envie o código e o lockfile para o GitHub. Confira a lista de arquivos do commit. O `.gitignore` exclui `.env`, bancos `.db` e arquivos auxiliares do SQLite, e permite versionar `.env.example`.
+2. No Render, crie um **Web Service** com runtime **Node** e conecte o repositório. Se a estrutura com a pasta externa for mantida no GitHub, configure **Root Directory** como `API_LOJALATUALIZADO-main`. Se `package.json` estiver na raiz do repositório, use a raiz padrão.
+3. Configure **Build Command** como `npm ci`, **Start Command** como `npm start` e **Health Check Path** como `/status`. O `package.json` restringe o Node à versão 22 e a API usa a variável `PORT` fornecida pelo Render.
+4. Defina `JWT_SECRET` nas variáveis de ambiente do serviço com um valor aleatório privado.
+5. Para manter os dados entre reinícios e deploys, anexe um disco persistente em `/var/data` e defina `DB_PATH=/var/data/loja_nova.db`. O disco persistente exige um serviço pago. Sem disco, o SQLite do serviço fica no sistema de arquivos efêmero.
+6. Depois do deploy, consulte `/status`, cadastre uma conta e teste o login na URL do serviço.
 
-O Node pode mostrar um aviso `ExperimentalWarning` sobre SQLite. Ele é esperado
-e não impede a execução.
-
-## Instalação
-
-```bash
-npm install
-```
-
-Crie o arquivo `.env` na raiz do projeto, a partir do exemplo:
-
-```bash
-cp .env.example .env
-```
-
-E troque o valor de `JWT_SECRET` por um segredo seu:
-
-```text
-JWT_SECRET=um-segredo-bem-dificil-de-adivinhar
-```
-
-O `.env` está no `.gitignore` e **não deve ser versionado**. Só o
-`.env.example` (com valor falso) vai para o repositório.
-
-## Como executar
-
-```bash
-npm start
-```
-
-Durante o desenvolvimento (reinicia ao salvar):
-
-```bash
-npm run dev
-```
-
-Lint:
-
-```bash
-npm run lint
-```
-
-A API fica disponível em `http://localhost:3000`.
-
-## Banco de dados
-
-O arquivo `data/banco.sql` cria as tabelas e os dados iniciais. A conexão
-(`src/database/conexao.js`) executa esse script sempre que a API inicia.
-
-| Tabela | Conteúdo |
-|---|---|
-| `produtos` | Cardápio (lanches, acompanhamentos e bebidas) |
-| `pedidos` | Pedidos com cliente, status e total |
-| `itens_pedido` | Itens de cada pedido, com preço no momento da compra |
-| `funcionarios` | Funcionários com `email` único e `senhaHash` |
-
-O `data/banco.db` é criado automaticamente e não é versionado. Para voltar ao
-estado inicial, pare a API, apague o `data/banco.db` e inicie de novo.
-
-## Autenticação
-
-Todas as rotas exigem token, **exceto** o cadastro de funcionário e o login.
-
-1. Cadastre um funcionário com `POST /funcionarios`.
-2. Faça login em `POST /login` e copie o `token` da resposta.
-3. Envie o token no cabeçalho de cada requisição protegida:
-
-```text
-Authorization: Bearer <token>
-```
-
-Regras:
-
-- A senha é salva apenas como hash (`bcryptjs`); nenhuma resposta devolve o
-  `senhaHash`.
-- E-mail errado e senha errada dão a **mesma mensagem** no login (401).
-- O token leva `id` e `nome` do funcionário e **expira em 1 hora**.
-- Sem token, com token inválido ou expirado, a resposta é **401**.
-
-## Rotas
-
-| Método | Rota | Login? | Descrição |
-|---|---|---|---|
-| POST | `/funcionarios` | Aberta | Cadastra um funcionário |
-| POST | `/login` | Aberta | Devolve o token |
-| GET | `/produtos` | Protegida | Lista o cardápio |
-| GET | `/produtos/:id` | Protegida | Busca um produto |
-| POST | `/pedidos` | Protegida | Cria um pedido |
-| GET | `/pedidos/:id` | Protegida | Busca um pedido |
-| PATCH | `/pedidos/:id/status` | Protegida | Atualiza o status do pedido |
-| GET | `/pokemon/:pokemon` | Aberta | Consulta um pokémon na PokeAPI |
-
-### `POST /funcionarios`
-
-Body:
-
-```json
-{ "nome": "Ana", "email": "ana@exemplo.com", "senha": "12345678" }
-```
-
-Regras: nome com pelo menos 2 caracteres, e-mail com `@` e senha com pelo menos
-8 caracteres.
-
-| Status | Quando |
-|---|---|
-| 201 | Cadastrado: `{ "id", "nome", "email" }` |
-| 400 | Dado inválido |
-| 409 | E-mail já cadastrado |
-
-### `POST /login`
-
-Body:
-
-```json
-{ "email": "ana@exemplo.com", "senha": "12345678" }
-```
-
-| Status | Quando |
-|---|---|
-| 200 | `{ "token": "..." }` |
-| 401 | E-mail ou senha inválidos |
-
-### `GET /produtos` e `GET /produtos/:id`
-
-Devolvem o cardápio (ou um produto) com `id`, `nome`, `categoria`, `preco` e
-`disponivel`. `GET /produtos/:id` responde 400 se o id não for número e 404 se o
-produto não existir.
-
-### `POST /pedidos`
-
-Body:
-
-```json
-{
-  "cliente": "João",
-  "itens": [
-    { "produtoId": 1, "quantidade": 2 },
-    { "produtoId": 6, "quantidade": 1 }
-  ]
-}
-```
-
-Regras: cliente com 2 a 60 caracteres, pelo menos um item e quantidade inteira
-entre 1 e 10.
-
-| Status | Quando |
-|---|---|
-| 201 | Pedido criado, com `id`, `cliente`, `status`, `total` e `itens` |
-| 400 | Cliente, itens ou quantidade inválidos |
-| 404 | Produto não encontrado |
-| 409 | Produto indisponível |
-
-### `GET /pedidos/:id`
-
-Devolve o pedido com seus itens. Responde 400 se o id não for número e 404 se o
-pedido não existir.
-
-### `PATCH /pedidos/:id/status`
-
-Body:
-
-```json
-{ "status": "preparando" }
-```
-
-O status segue um fluxo fixo:
-
-| Status atual | Pode ir para |
-|---|---|
-| `recebido` | `preparando`, `cancelado` |
-| `preparando` | `pronto`, `cancelado` |
-| `pronto` | `entregue`, `cancelado` |
-| `entregue` | (nenhum) |
-| `cancelado` | (nenhum) |
-
-| Status | Quando |
-|---|---|
-| 200 | Pedido com o status novo |
-| 400 | Status inválido ou transição não permitida |
-| 404 | Pedido não encontrado |
-
-## Integração com API pública: `GET /pokemon/:pokemon`
-
-A rota recebe o nome (ou o número) de um pokémon, consulta a PokeAPI e devolve
-só os campos que interessam, com nomes da nossa API.
-
-```bash
-curl http://localhost:3000/pokemon/pikachu
-```
-
-```json
-{
-  "id": 25,
-  "nome": "pikachu",
-  "altura": 4,
-  "peso": 60,
-  "habilidades": ["static", "lightning-rod"],
-  "tipos": ["electric"]
-}
-```
-
-| Status | Quando |
-|---|---|
-| 200 | Pokémon encontrado |
-| 400 | Nome inválido (aceita só letras, números e hífen) |
-| 404 | Pokémon não encontrado |
-| 502 | A PokeAPI falhou ou está fora do ar |
-
-O fluxo de uma requisição vira duas: do cliente para a nossa API e da nossa API
-para a PokeAPI. O `client` (`src/clients/dadoPokemon.js`) é o único arquivo que
-conhece a URL externa; a `logic` valida o que chegou e transforma o "não achei"
-em 404.
-
-## Testando com curl
-
-```bash
-# 1. Cadastrar
-curl -X POST http://localhost:3000/funcionarios \
-  -H "Content-Type: application/json" \
-  -d '{"nome":"Ana","email":"ana@exemplo.com","senha":"12345678"}'
-
-# 2. Login (copie o token da resposta)
-curl -X POST http://localhost:3000/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"ana@exemplo.com","senha":"12345678"}'
-
-# 3. Usar uma rota protegida
-curl http://localhost:3000/produtos \
-  -H "Authorization: Bearer SEU_TOKEN"
-
-# 4. Criar um pedido
-curl -X POST http://localhost:3000/pedidos \
-  -H "Authorization: Bearer SEU_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"cliente":"João","itens":[{"produtoId":1,"quantidade":2}]}'
-
-# 5. Mudar o status
-curl -X PATCH http://localhost:3000/pedidos/1/status \
-  -H "Authorization: Bearer SEU_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"status":"preparando"}'
-```
-
-Também dá para testar pelo Simulador de requisições. Como o CORS permite o
-cabeçalho `Authorization`, o token do login pode ser enviado nas requisições
-seguintes.
-
-## Organização do código
-
-- `src/server.js`: configura o Express, o CORS e registra as rotas.
-- `src/middlewares/autenticar.js`: confere o token JWT nas rotas protegidas.
-- `src/controllers/`: traduzem requisições e respostas HTTP
-  (`funcionarioController.js`, `hamburgueriaController.js`,
-  `pokemonController.js`).
-- `src/logic/`: validam e coordenam os casos de uso (`funcionarioLogic.js`,
-  `hamburgueriaLogic.js`, `pokemonLogic.js`).
-- `src/models/`: regras de entidades (`funcionario.js`, `hamburgueria.js`).
-- `src/repositories/`: executam o SQL (`funcionariosRepository.js`,
-  `hamburgueriaRepository.js`).
-- `src/clients/dadoPokemon.js`: faz o `fetch` para a PokeAPI.
-- `src/database/conexao.js`: abre o banco e executa `data/banco.sql`.
-- `data/banco.sql`: define as tabelas e os dados iniciais.
-- `public/`: tela simples servida em `/app`.
-
-## Tecnologias
-
-- Node.js 22+ e Express 5
-- SQLite (`node:sqlite`)
-- `bcryptjs` para o hash das senhas
-- `jsonwebtoken` para o token de login
+[Guia de deploy do Express](https://render.com/docs/deploy-node-express-app) · [Versões do Node](https://render.com/docs/node-version) · [Discos persistentes](https://render.com/docs/disks)

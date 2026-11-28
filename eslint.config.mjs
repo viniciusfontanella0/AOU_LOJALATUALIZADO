@@ -12,6 +12,7 @@ export default [
       sourceType: 'module',
       globals: {
         console: 'readonly',
+        fetch: 'readonly',
         process: 'readonly',
         require: 'readonly',
         module: 'readonly',

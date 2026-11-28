@@ -1,22 +1,22 @@
 {
-  "name": "api-desenvolvimento",
+  "name": "api-loja",
   "version": "1.0.0",
-  "description": "API de tarefas em camadas para desenvolvimento com Express",
+  "description": "API da loja com Express e SQLite",
   "type": "module",
   "main": "src/server.js",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.13.0 <23"
   },
-  "scripts": { 
+  "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
     "dev": "nodemon --env-file=.env src/server.js",
-    "exemplo": "node src/exemplo-repository.js",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "test": "node --test"
   },
   "keywords": [
     "express",
     "api",
-    "tarefas"
+    "loja"
   ],
   "author": "",
   "license": "ISC",

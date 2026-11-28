@@ -1,10 +1,13 @@
 
 import express from "express";
 import { fileURLToPath } from "node:url";
-import { autenticar } from "./middlewares/autenticar.js";
+import { autenticar, exigirAdmin } from "./middlewares/autenticar.js";
 import * as usuarioController from "./controllers/usuarioController.js";
 import * as produtoController from "./controllers/produtoController.js";
 import * as categoriaController from "./controllers/categoriaController.js";
+import * as formaPagamentoController from "./controllers/formaPagamentoController.js";
+import * as carrinhoController from "./controllers/carrinhoController.js";
+import * as compraController from "./controllers/compraController.js";
 
 const app = express();
 const PORTA = Number(process.env.PORT || 3000);
@@ -32,6 +35,16 @@ app.use((request, response, next) => {
 
 // Permite receber dados JSON
 app.use(express.json());
+app.use((erro, request, response, next) => {
+
+    if (erro.type === "entity.parse.failed") {
+        return response.status(400).json({
+            erro: "JSON inválido"
+        });
+    }
+
+    next(erro);
+});
 
 // ========================================
 // ROTAS PÚBLICAS - NÃO PRECISAM DE TOKEN
@@ -67,7 +80,28 @@ app.get("/produtos/:id", produtoController.buscarPorId);
 
 // Listagem de categorias
 app.get("/categorias", categoriaController.listarCategorias);
-// Futuramente adicionaremos aqui:
+app.get("/formas-pagamento", formaPagamentoController.listarFormasPagamento);
+// Rotas do carrinho
+app.get("/carrinho", carrinhoController.consultarCarrinho);
+
+app.post("/carrinho/itens", carrinhoController.adicionarItem);
+
+app.put("/carrinho/itens/:produtoId", carrinhoController.atualizarQuantidade);
+
+app.delete("/carrinho/itens/:produtoId", carrinhoController.removerItem);
+
+app.delete("/carrinho", carrinhoController.esvaziarCarrinho);
+// Rotas de compras
+app.post("/compras", compraController.finalizarCompra);
+
+app.get("/compras", compraController.listarCompras);
+
+app.get("/compras/:id", compraController.buscarCompra);
+// Administração de produtos
+app.post("/produtos", exigirAdmin, produtoController.criarProduto);
+app.put("/produtos/:id", exigirAdmin, produtoController.atualizarProduto);
+app.delete("/produtos/:id", exigirAdmin, produtoController.removerProduto);
+// Rotas de consulta e compra implementadas:
 // GET /produtos
 // GET /produtos/:id
 // GET /categorias
@@ -90,7 +124,10 @@ app.use((request, response) => {
 
 // Inicia o servidor
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  app.listen(PORTA, () => {
+  if (!process.env.JWT_SECRET?.trim()) {
+    throw new Error("Configure JWT_SECRET antes de iniciar a API.");
+  }
+  app.listen(PORTA, "0.0.0.0", () => {
     console.log(`API disponível em http://localhost:${PORTA}`);
   });
 }

@@ -5,7 +5,7 @@ export function listarCategorias(request, response) {
     const categorias = categoriaLogic.listarCategorias();
 
     return response.status(200).json(categorias);
-  } catch (error) {
+  } catch {
     return response.status(500).json({
       erro: "Erro interno do servidor"
     });

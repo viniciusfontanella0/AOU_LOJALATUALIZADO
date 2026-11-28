@@ -6,6 +6,7 @@ import * as usuarioRepository from "../repositories/usuarioRepository.js";
 
 export async function cadastrar(body) {
   const usuario = new Usuario(body);
+  const senhaHash = await bcrypt.hash(usuario.senha, 10);
 
   const existente = usuarioRepository.buscarPorEmail(usuario.email);
 
@@ -14,8 +15,6 @@ export async function cadastrar(body) {
     erro.status = 409;
     throw erro;
   }
-
-  const senhaHash = await bcrypt.hash(usuario.senha, 10);
 
   return usuarioRepository.criar({
     nome: usuario.nome,
